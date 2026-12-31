@@ -40,13 +40,13 @@ double dosyaBoyutu(const string& dosyaAdi)
 void goruntuBilgisi(const Mat& img, const string& dosya)
 {
     cout << "Cozunurluk: "
-         << img.cols << " x " << img.rows << endl;
+        << img.cols << " x " << img.rows << endl;
 
     cout << "Kanal sayisi: "
-         << img.channels() << endl;
+        << img.channels() << endl;
 
     cout << "Dosya boyutu: "
-         << dosyaBoyutu(dosya) << " KB" << endl;
+        << dosyaBoyutu(dosya) << " KB" << endl;
 }
 
 // =====================================================
@@ -198,9 +198,9 @@ void gorev2()
         gri, "gri_resim.bmp");
 
     cout << "\nRenkli / gri dosya boyutu orani: "
-         << dosyaBoyutu("1000x1000_renkli.bmp") /
-            max(1.0, dosyaBoyutu("gri_resim.bmp"))
-         << endl;
+        << dosyaBoyutu("1000x1000_renkli.bmp") /
+        max(1.0, dosyaBoyutu("gri_resim.bmp"))
+        << endl;
 
     imshow("1000x1000 Renkli", boyutlu);
     imshow("Gri Tonlama", gri);
@@ -275,13 +275,13 @@ void gorev3()
     cout << fixed << setprecision(6);
 
     cout << "\nPiksel duzenleme suresi: "
-         << sure * 1000.0 << " ms" << endl;
+        << sure * 1000.0 << " ms" << endl;
 
     cout << "Piksel sayisi: "
-         << acilan.total() << endl;
+        << acilan.total() << endl;
 
     cout << "Islenen kanal degeri sayisi: "
-         << acilan.total() * acilan.channels() << endl;
+        << acilan.total() * acilan.channels() << endl;
 
     Mat onizleme1, onizleme2;
 
@@ -399,8 +399,8 @@ Mat hsvTenMaskesi(const Mat& resim)
 
     inRange(
         hsv,
-        Scalar(0, 20, 50),
-        Scalar(25, 180, 255),
+        Scalar(0, 40, 100),
+        Scalar(22, 180, 255),
         maske
     );
 
@@ -415,8 +415,8 @@ Mat ycrcbTenMaskesi(const Mat& resim)
 
     inRange(
         ycrcb,
-        Scalar(0, 133, 77),
-        Scalar(255, 173, 127),
+        Scalar(110, 140, 85),
+        Scalar(255, 175, 125),
         maske
     );
 
@@ -479,13 +479,13 @@ void gorev5()
     imshow("YCrCb Ten Tespiti", ycrcbSonuc);
 
     cout << "RGB ten piksel sayisi: "
-         << countNonZero(rgbMaske) << endl;
+        << countNonZero(rgbMaske) << endl;
 
     cout << "HSV ten piksel sayisi: "
-         << countNonZero(hsvMaske) << endl;
+        << countNonZero(hsvMaske) << endl;
 
     cout << "YCrCb ten piksel sayisi: "
-         << countNonZero(ycrcbMaske) << endl;
+        << countNonZero(ycrcbMaske) << endl;
 
     cout << "5. gorev tamamlandi." << endl;
 
@@ -796,7 +796,7 @@ int levhaTespit(
             daireler,
             HOUGH_GRADIENT,
             1.2,
-            max(10.0, roi.rows / 2.0),
+            std::max(10.0, roi.height / 2.0),
             100,
             20,
             minYaricap,
@@ -928,7 +928,7 @@ void gorev7()
     int toplamYCrCb = 0;
 
     cout << "Bulunan dosya sayisi: "
-         << dosyalar.size() << endl;
+        << dosyalar.size() << endl;
 
     cout << "Sonraki goruntu icin herhangi bir tusa basin." << endl;
     cout << "Cikmak icin Q tusuna basin." << endl;
@@ -940,7 +940,7 @@ void gorev7()
         if (resim.empty())
         {
             cout << "Goruntu acilamadi: "
-                 << dosya << endl;
+                << dosya << endl;
 
             continue;
         }
@@ -983,13 +983,13 @@ void gorev7()
             ycrcbMaske);
 
         cout << "\nIslenen goruntu: "
-             << dosya << endl;
+            << dosya << endl;
 
         cout << "HSV levha sayisi: "
-             << hsvSayisi << endl;
+            << hsvSayisi << endl;
 
         cout << "YCrCb levha sayisi: "
-             << ycrcbSayisi << endl;
+            << ycrcbSayisi << endl;
 
         imshow("Orijinal Trafik Levhasi", resim);
         imshow("HSV Tespit", hsvSonuc);
@@ -1008,13 +1008,13 @@ void gorev7()
     cout << "\n--- TRAFIK TESPIT SONUCLARI ---" << endl;
 
     cout << "Islenen goruntu sayisi: "
-         << sayac << endl;
+        << sayac << endl;
 
     cout << "Toplam HSV tespiti: "
-         << toplamHSV << endl;
+        << toplamHSV << endl;
 
     cout << "Toplam YCrCb tespiti: "
-         << toplamYCrCb << endl;
+        << toplamYCrCb << endl;
 
     cout << "7. gorev tamamlandi." << endl;
 }
@@ -1110,7 +1110,7 @@ int main()
         catch (const cv::Exception& hata)
         {
             cout << "OpenCV hatasi: "
-                 << hata.what() << endl;
+                << hata.what() << endl;
 
             destroyAllWindows();
         }
