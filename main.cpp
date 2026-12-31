@@ -1,11 +1,13 @@
-#include <opencv2/video.hpp>
-#include <vector>
-#include <string>
 #include <opencv2/opencv.hpp>
+#include <opencv2/video.hpp>
 #include <iostream>
 #include <fstream>
+#include <vector>
+#include <string>
 #include <cmath>
 #include <algorithm>
+#include <iomanip>
+#include <limits>
 
 using namespace cv;
 using namespace std;
@@ -14,33 +16,95 @@ using namespace std;
 // ORTAK FONKSIYONLAR
 // =====================================================
 
-bool goruntuKontrol(Mat img)
+bool goruntuKontrol(const Mat& img)
 {
     if (img.empty())
     {
-        cout << "Goruntu acilamadi! resim.bmp dosyasini kontrol edin." << endl;
+        cout << "Goruntu acilamadi!" << endl;
         return false;
     }
 
     return true;
 }
 
-double dosyaBoyutu(string dosyaAdi)
+double dosyaBoyutu(const string& dosyaAdi)
 {
     ifstream dosya(dosyaAdi, ios::binary | ios::ate);
 
     if (!dosya.is_open())
         return 0;
 
-    return (double)dosya.tellg() / 1024.0;
+    return static_cast<double>(dosya.tellg()) / 1024.0;
+}
+
+void goruntuBilgisi(const Mat& img, const string& dosya)
+{
+    cout << "Cozunurluk: "
+         << img.cols << " x " << img.rows << endl;
+
+    cout << "Kanal sayisi: "
+         << img.channels() << endl;
+
+    cout << "Dosya boyutu: "
+         << dosyaBoyutu(dosya) << " KB" << endl;
 }
 
 // =====================================================
-// HSI DONUSUMU
-// OpenCV'de hazir HSI donusumu olmadigi icin hesaplanir.
+// 1. GOREV - RENK UZAYLARI ARASTIRMASI
 // =====================================================
 
-Mat BGRtoHSI(Mat img)
+void gorev1()
+{
+    cout << "\n--- RENK UZAYLARI ---\n";
+
+    cout << "\nRGB:" << endl;
+    cout << "Kirmizi, yesil ve mavi kanallarindan olusur." << endl;
+    cout << "Avantaj: Ekran ve kamera sistemlerine uygundur." << endl;
+    cout << "Dezavantaj: Isik degisimlerinden etkilenir." << endl;
+    cout << "Kullanim: Renkli goruntuler ve ekranlar." << endl;
+
+    cout << "\nHSV:" << endl;
+    cout << "Hue, Saturation ve Value kanallarindan olusur." << endl;
+    cout << "Avantaj: Renk tabanli nesne tespiti kolaydir." << endl;
+    cout << "Dezavantaj: Dusuk doygunlukta renk kararsiz olabilir." << endl;
+    cout << "Kullanim: Ten ve trafik levhasi tespiti." << endl;
+
+    cout << "\nHSI:" << endl;
+    cout << "Hue, Saturation ve Intensity kanallarindan olusur." << endl;
+    cout << "Avantaj: Renk ve yogunluk ayri incelenebilir." << endl;
+    cout << "Dezavantaj: Donusum hesaplamasi daha karmasiktir." << endl;
+    cout << "Kullanim: Goruntu iyilestirme ve segmentasyon." << endl;
+
+    cout << "\nYUV:" << endl;
+    cout << "Parlaklik ve renk bilgilerini ayirir." << endl;
+    cout << "Avantaj: Video sikistirmaya uygundur." << endl;
+    cout << "Dezavantaj: Dogrudan renk yorumlamak zordur." << endl;
+    cout << "Kullanim: Video ve televizyon sistemleri." << endl;
+
+    cout << "\nCIE Lab:" << endl;
+    cout << "L, a ve b kanallarindan olusur." << endl;
+    cout << "Avantaj: Insan renk algisina daha yakindir." << endl;
+    cout << "Dezavantaj: Donusum islemleri daha karmasiktir." << endl;
+    cout << "Kullanim: Renk farki ve kalite kontrol." << endl;
+
+    cout << "\nGray Scale:" << endl;
+    cout << "Tek kanalli gri tonlu goruntudur." << endl;
+    cout << "Avantaj: Daha az bellek ve islem gerektirir." << endl;
+    cout << "Dezavantaj: Renk bilgisi kaybolur." << endl;
+    cout << "Kullanim: Kenar tespiti ve sekil analizi." << endl;
+
+    cout << "\nYCrCb:" << endl;
+    cout << "Parlaklik ve renk farki kanallarini ayirir." << endl;
+    cout << "Avantaj: Ten tespitinde kullanislidir." << endl;
+    cout << "Dezavantaj: Esik degerleri ortama gore degisebilir." << endl;
+    cout << "Kullanim: Ten tespiti ve goruntu sikistirma." << endl;
+}
+
+// =====================================================
+// MANUEL HSI DONUSUMU
+// =====================================================
+
+Mat BGRtoHSI(const Mat& img)
 {
     Mat hsi(img.rows, img.cols, CV_8UC3);
 
@@ -62,11 +126,13 @@ Mat BGRtoHSI(Mat img)
 
             if (toplam > 0)
             {
-                double pay = 0.5 * ((R - G) + (R - B));
+                double pay =
+                    0.5 * ((R - G) + (R - B));
 
                 double payda = sqrt(
-                    (R - G) * (R - G) +
-                    (R - B) * (G - B)
+                    max(0.0,
+                        (R - G) * (R - G) +
+                        (R - B) * (G - B))
                 );
 
                 if (payda > 0.000001)
@@ -81,15 +147,12 @@ Mat BGRtoHSI(Mat img)
                         H = 2.0 * CV_PI - theta;
                 }
 
-                S = 1.0 - (3.0 * min(R, min(G, B)) / toplam);
+                S = 1.0 -
+                    (3.0 * min(R, min(G, B)) / toplam);
             }
 
-            // H: 0-360 derece, S ve I: 0-1
-            // BMP icin 8 bitlik goruntuye donusturulur.
-
             uchar h = saturate_cast<uchar>(
-                H * 255.0 / (2.0 * CV_PI)
-            );
+                H * 255.0 / (2.0 * CV_PI));
 
             uchar s = saturate_cast<uchar>(S * 255.0);
             uchar i = saturate_cast<uchar>(I * 255.0);
@@ -102,8 +165,7 @@ Mat BGRtoHSI(Mat img)
 }
 
 // =====================================================
-// 2. GOREV
-// 1000x1000 BMP VE GRI TONLAMA
+// 2. GOREV - 1000x1000 BMP VE GRI TONLAMA
 // =====================================================
 
 void gorev2()
@@ -115,55 +177,42 @@ void gorev2()
     if (!goruntuKontrol(resim))
         return;
 
-    Mat boyutlu;
+    Mat boyutlu, gri;
 
     resize(resim, boyutlu, Size(1000, 1000));
 
     imwrite("1000x1000_renkli.bmp", boyutlu);
 
-    imshow("1000x1000 Renkli Resim", boyutlu);
-
-    Mat gri;
-
     cvtColor(boyutlu, gri, COLOR_BGR2GRAY);
 
     imwrite("gri_resim.bmp", gri);
 
-    imshow("Gri Tonlama", gri);
-
     cout << "\nRenkli goruntu:" << endl;
 
-    cout << "Cozunurluk: "
-        << boyutlu.cols << " x " << boyutlu.rows << endl;
-
-    cout << "Kanal sayisi: "
-        << boyutlu.channels() << endl;
-
-    cout << "Dosya boyutu: "
-        << dosyaBoyutu("1000x1000_renkli.bmp")
-        << " KB" << endl;
+    goruntuBilgisi(
+        boyutlu, "1000x1000_renkli.bmp");
 
     cout << "\nGri goruntu:" << endl;
 
-    cout << "Cozunurluk: "
-        << gri.cols << " x " << gri.rows << endl;
+    goruntuBilgisi(
+        gri, "gri_resim.bmp");
 
-    cout << "Kanal sayisi: "
-        << gri.channels() << endl;
+    cout << "\nRenkli / gri dosya boyutu orani: "
+         << dosyaBoyutu("1000x1000_renkli.bmp") /
+            max(1.0, dosyaBoyutu("gri_resim.bmp"))
+         << endl;
 
-    cout << "Dosya boyutu: "
-        << dosyaBoyutu("gri_resim.bmp")
-        << " KB" << endl;
+    imshow("1000x1000 Renkli", boyutlu);
+    imshow("Gri Tonlama", gri);
 
-    cout << "\n2. gorev tamamlandi." << endl;
+    cout << "2. gorev tamamlandi." << endl;
 
     waitKey(0);
     destroyAllWindows();
 }
 
 // =====================================================
-// 3. GOREV
-// 8K GORUNTU VE PIKSEL DEGERLERINI IKIYE BOLME
+// 3. GOREV - 8K GORUNTU VE SURE OLCUMU
 // =====================================================
 
 void gorev3()
@@ -179,53 +228,69 @@ void gorev3()
 
     resize(resim, sekizK, Size(7680, 4320));
 
-    imwrite("8K_resim.bmp", sekizK);
+    if (!imwrite("8K_resim.bmp", sekizK))
+    {
+        cout << "8K goruntu kaydedilemedi." << endl;
+        return;
+    }
 
-    cout << "8K goruntu kaydedildi." << endl;
-
-    // Kaydedilen 8K goruntuyu tekrar ac
     Mat acilan = imread("8K_resim.bmp", IMREAD_COLOR);
 
     if (!goruntuKontrol(acilan))
         return;
 
-    cout << "Cozunurluk: "
-        << acilan.cols << " x " << acilan.rows << endl;
+    Mat duzeltilmis(acilan.size(), acilan.type());
 
-    cout << "Kanal sayisi: "
-        << acilan.channels() << endl;
+    // Sadece piksel duzenleme suresi olculur.
 
-    Mat duzeltilmis;
+    int64 baslangic = getTickCount();
 
-    // SADECE piksel isleminin suresi olculur.
-    // Dosya acma ve kaydetme bu olcume dahil degildir.
+    for (int y = 0; y < acilan.rows; y++)
+    {
+        const Vec3b* kaynak = acilan.ptr<Vec3b>(y);
+        Vec3b* hedef = duzeltilmis.ptr<Vec3b>(y);
 
-    double baslangic = getTickCount();
+        for (int x = 0; x < acilan.cols; x++)
+        {
+            hedef[x][0] = kaynak[x][0] / 2;
+            hedef[x][1] = kaynak[x][1] / 2;
+            hedef[x][2] = kaynak[x][2] / 2;
+        }
+    }
 
-    acilan.convertTo(duzeltilmis, CV_8UC3, 0.5);
+    int64 bitis = getTickCount();
 
-    double bitis = getTickCount();
-
-    double sure = (bitis - baslangic) / getTickFrequency();
-
-    cout << "Piksel duzenleme suresi: "
-        << sure * 1000.0 << " ms" << endl;
+    double sure =
+        (bitis - baslangic) / getTickFrequency();
 
     imwrite("8K_duzeltilmis.bmp", duzeltilmis);
 
-    cout << "Orijinal 8K boyutu: "
-        << dosyaBoyutu("8K_resim.bmp") << " KB" << endl;
+    cout << "\nOrijinal 8K goruntu:" << endl;
+    goruntuBilgisi(acilan, "8K_resim.bmp");
 
-    cout << "Duzeltilmis 8K boyutu: "
-        << dosyaBoyutu("8K_duzeltilmis.bmp") << " KB" << endl;
+    cout << "\nDuzenlenmis 8K goruntu:" << endl;
+    goruntuBilgisi(
+        duzeltilmis, "8K_duzeltilmis.bmp");
 
-    Mat orijinalOnizleme, duzeltilmisOnizleme;
+    cout << fixed << setprecision(6);
 
-    resize(acilan, orijinalOnizleme, Size(1000, 563));
-    resize(duzeltilmis, duzeltilmisOnizleme, Size(1000, 563));
+    cout << "\nPiksel duzenleme suresi: "
+         << sure * 1000.0 << " ms" << endl;
 
-    imshow("8K Orijinal - Onizleme", orijinalOnizleme);
-    imshow("8K Piksel Degerleri Yarim - Onizleme", duzeltilmisOnizleme);
+    cout << "Piksel sayisi: "
+         << acilan.total() << endl;
+
+    cout << "Islenen kanal degeri sayisi: "
+         << acilan.total() * acilan.channels() << endl;
+
+    Mat onizleme1, onizleme2;
+
+    resize(acilan, onizleme1, Size(1000, 563));
+
+    resize(duzeltilmis, onizleme2, Size(1000, 563));
+
+    imshow("8K Orijinal", onizleme1);
+    imshow("8K Piksel Degerleri Yarim", onizleme2);
 
     cout << "3. gorev tamamlandi." << endl;
 
@@ -234,8 +299,7 @@ void gorev3()
 }
 
 // =====================================================
-// 4. GOREV
-// RGB, HSV, HSI, YUV VE CIE LAB
+// 4. GOREV - RENK UZAYI DONUSUMLERI
 // =====================================================
 
 void gorev4()
@@ -247,37 +311,30 @@ void gorev4()
     if (!goruntuKontrol(resim))
         return;
 
-    Mat hsv, yuv, lab, hsi;
+    Mat rgb, hsv, hsi, yuv, lab;
 
-    // HSV
+    cvtColor(resim, rgb, COLOR_BGR2RGB);
     cvtColor(resim, hsv, COLOR_BGR2HSV);
 
-    // HSI
     hsi = BGRtoHSI(resim);
 
-    // YUV
     cvtColor(resim, yuv, COLOR_BGR2YUV);
-
-    // CIE LAB
     cvtColor(resim, lab, COLOR_BGR2Lab);
 
-    // RGB dosyasini da olustur
-    Mat rgb;
-    cvtColor(resim, rgb, COLOR_BGR2RGB);
+    // OpenCV BMP kaydinda BGR kanal sirasi kullanir.
+    imwrite("RGB.bmp", resim);
 
-    // BMP formatinda kaydet
-    imwrite("RGB.bmp", rgb);
+    // Donusturulen kanal degerleri BMP olarak saklanir.
     imwrite("HSV.bmp", hsv);
     imwrite("HSI.bmp", hsi);
     imwrite("YUV.bmp", yuv);
     imwrite("Lab.bmp", lab);
 
-    imshow("Orijinal BGR", resim);
-    imshow("RGB", rgb);
-    imshow("HSV", hsv);
-    imshow("HSI", hsi);
-    imshow("YUV", yuv);
-    imshow("CIE Lab", lab);
+    imshow("Orijinal RGB Goruntu", resim);
+    imshow("HSV Kanal Gosterimi", hsv);
+    imshow("HSI Kanal Gosterimi", hsi);
+    imshow("YUV Kanal Gosterimi", yuv);
+    imshow("CIE Lab Kanal Gosterimi", lab);
 
     cout << "RGB donusumu tamamlandi." << endl;
     cout << "HSV donusumu tamamlandi." << endl;
@@ -285,17 +342,88 @@ void gorev4()
     cout << "YUV donusumu tamamlandi." << endl;
     cout << "CIE Lab donusumu tamamlandi." << endl;
 
-    cout << "4. gorev tamamlandi." << endl;
+    cout << "\nNot: BMP renk uzayi bilgisini saklamaz." << endl;
+    cout << "Gosterilen renkler kanal degerlerinin" << endl;
+    cout << "BGR olarak gorsellestirilmesidir." << endl;
 
     waitKey(0);
     destroyAllWindows();
 }
 
 // =====================================================
-// TEN OLMAYAN BOLGELERI KIRMIZI GOSTERME
+// TEN TESPITI FONKSIYONLARI
 // =====================================================
 
-Mat kirmiziGoster(Mat resim, Mat maske)
+Mat rgbTenMaskesi(const Mat& resim)
+{
+    Mat rgb;
+
+    cvtColor(resim, rgb, COLOR_BGR2RGB);
+
+    Mat maske = Mat::zeros(
+        resim.size(), CV_8UC1);
+
+    for (int y = 0; y < rgb.rows; y++)
+    {
+        for (int x = 0; x < rgb.cols; x++)
+        {
+            Vec3b p = rgb.at<Vec3b>(y, x);
+
+            int R = p[0];
+            int G = p[1];
+            int B = p[2];
+
+            bool ten =
+                R > 95 &&
+                G > 40 &&
+                B > 20 &&
+                R > G &&
+                R > B &&
+                abs(R - G) > 15 &&
+                max(R, max(G, B)) -
+                min(R, min(G, B)) > 15;
+
+            if (ten)
+                maske.at<uchar>(y, x) = 255;
+        }
+    }
+
+    return maske;
+}
+
+Mat hsvTenMaskesi(const Mat& resim)
+{
+    Mat hsv, maske;
+
+    cvtColor(resim, hsv, COLOR_BGR2HSV);
+
+    inRange(
+        hsv,
+        Scalar(0, 20, 50),
+        Scalar(25, 180, 255),
+        maske
+    );
+
+    return maske;
+}
+
+Mat ycrcbTenMaskesi(const Mat& resim)
+{
+    Mat ycrcb, maske;
+
+    cvtColor(resim, ycrcb, COLOR_BGR2YCrCb);
+
+    inRange(
+        ycrcb,
+        Scalar(0, 133, 77),
+        Scalar(255, 173, 127),
+        maske
+    );
+
+    return maske;
+}
+
+Mat kirmiziGoster(const Mat& resim, const Mat& maske)
 {
     Mat sonuc = resim.clone();
 
@@ -303,15 +431,14 @@ Mat kirmiziGoster(Mat resim, Mat maske)
 
     bitwise_not(maske, tenOlmayan);
 
-    // BGR formatinda kirmizi renk
-    sonuc.setTo(Scalar(0, 0, 255), tenOlmayan);
+    sonuc.setTo(
+        Scalar(0, 0, 255), tenOlmayan);
 
     return sonuc;
 }
 
 // =====================================================
-// 5. GOREV
-// RGB, HSV VE YCrCb ILE TEN TESPITI
+// 5. GOREV - RGB, HSV VE YCrCb TEN TESPITI
 // =====================================================
 
 void gorev5()
@@ -323,102 +450,42 @@ void gorev5()
     if (!goruntuKontrol(resim))
         return;
 
-    Mat rgb, hsv, ycrcb;
+    Mat rgbMaske = rgbTenMaskesi(resim);
 
-    Mat rgbMaske, hsvMaske, ycrcbMaske;
+    Mat hsvMaske = hsvTenMaskesi(resim);
 
-    // ---------------- RGB ----------------
+    Mat ycrcbMaske = ycrcbTenMaskesi(resim);
 
-    cvtColor(resim, rgb, COLOR_BGR2RGB);
+    Mat rgbSonuc = kirmiziGoster(
+        resim, rgbMaske);
 
-    for (int y = 0; y < rgb.rows; y++)
-    {
-        for (int x = 0; x < rgb.cols; x++)
-        {
-            Vec3b p = rgb.at<Vec3b>(y, x);
+    Mat hsvSonuc = kirmiziGoster(
+        resim, hsvMaske);
 
-            int R = p[0];
-            int G = p[1];
-            int B = p[2];
+    Mat ycrcbSonuc = kirmiziGoster(
+        resim, ycrcbMaske);
 
-            bool ten =
-                R > 95 &&
-                G > 40 &&
-                B > 20 &&
-                R > G &&
-                R > B &&
-                abs(R - G) > 15 &&
-                max(R, max(G, B)) - min(R, min(G, B)) > 15;
-
-            rgbMaske.at<uchar>(y, x);
-        }
-    }
-
-    // RGB maskesini olustur
-    rgbMaske = Mat::zeros(resim.size(), CV_8UC1);
-
-    for (int y = 0; y < rgb.rows; y++)
-    {
-        for (int x = 0; x < rgb.cols; x++)
-        {
-            Vec3b p = rgb.at<Vec3b>(y, x);
-
-            int R = p[0];
-            int G = p[1];
-            int B = p[2];
-
-            bool ten =
-                R > 95 &&
-                G > 40 &&
-                B > 20 &&
-                R > G &&
-                R > B &&
-                abs(R - G) > 15 &&
-                max(R, max(G, B)) - min(R, min(G, B)) > 15;
-
-            if (ten)
-                rgbMaske.at<uchar>(y, x) = 255;
-        }
-    }
-
-    Mat rgbSonuc = kirmiziGoster(resim, rgbMaske);
-
-    // ---------------- HSV ----------------
-
-    cvtColor(resim, hsv, COLOR_BGR2HSV);
-
-    inRange(hsv,
-        Scalar(0, 20, 50),
-        Scalar(25, 180, 255),
-        hsvMaske);
-
-    Mat hsvSonuc = kirmiziGoster(resim, hsvMaske);
-
-    // ---------------- YCrCb ----------------
-
-    cvtColor(resim, ycrcb, COLOR_BGR2YCrCb);
-
-    inRange(ycrcb,
-        Scalar(0, 133, 77),
-        Scalar(255, 173, 127),
-        ycrcbMaske);
-
-    Mat ycrcbSonuc = kirmiziGoster(resim, ycrcbMaske);
-
-    // Sonuclari kaydet
     imwrite("ten_RGB.bmp", rgbSonuc);
     imwrite("ten_HSV.bmp", hsvSonuc);
     imwrite("ten_YCrCb.bmp", ycrcbSonuc);
 
-    // Ekranda goster
+    imwrite("ten_RGB_mask.bmp", rgbMaske);
+    imwrite("ten_HSV_mask.bmp", hsvMaske);
+    imwrite("ten_YCrCb_mask.bmp", ycrcbMaske);
+
     imshow("Orijinal Resim", resim);
     imshow("RGB Ten Tespiti", rgbSonuc);
     imshow("HSV Ten Tespiti", hsvSonuc);
     imshow("YCrCb Ten Tespiti", ycrcbSonuc);
 
-    cout << "RGB ten tespiti tamamlandi." << endl;
-    cout << "HSV ten tespiti tamamlandi." << endl;
-    cout << "YCrCb ten tespiti tamamlandi." << endl;
+    cout << "RGB ten piksel sayisi: "
+         << countNonZero(rgbMaske) << endl;
+
+    cout << "HSV ten piksel sayisi: "
+         << countNonZero(hsvMaske) << endl;
+
+    cout << "YCrCb ten piksel sayisi: "
+         << countNonZero(ycrcbMaske) << endl;
 
     cout << "5. gorev tamamlandi." << endl;
 
@@ -427,9 +494,26 @@ void gorev5()
 }
 
 // =====================================================
-// 6. GOREV - WEBCAM, HAREKET TESPITI VE ROI ICINDE TEN
+// ROI GENISLETME
 // =====================================================
 
+Rect roiGenislet(Rect roi, int pay, Size boyut)
+{
+    Rect genisletilmis(
+        roi.x - pay,
+        roi.y - pay,
+        roi.width + 2 * pay,
+        roi.height + 2 * pay
+    );
+
+    Rect sinir(0, 0, boyut.width, boyut.height);
+
+    return genisletilmis & sinir;
+}
+
+// =====================================================
+// 6. GOREV - WEBCAM HAREKET VE ROI TEN TESPITI
+// =====================================================
 
 void gorev6()
 {
@@ -444,11 +528,20 @@ void gorev6()
     }
 
     Ptr<BackgroundSubtractor> arkaPlan =
-        createBackgroundSubtractorMOG2(500, 25, false);
+        createBackgroundSubtractorMOG2(
+            500, 25, false);
 
     Mat frame, hareketMaskesi;
 
-    cout << "Kamera acildi. Cikmak icin Q tusuna basin." << endl;
+    Mat oncekiGri, simdikiGri, fark, farkMaskesi;
+
+    Mat kernel = getStructuringElement(
+        MORPH_ELLIPSE, Size(9, 9));
+
+    cout << "Kamera acildi." << endl;
+    cout << "Cikmak icin Q tusuna basin." << endl;
+
+    int kareSayisi = 0;
 
     while (true)
     {
@@ -457,105 +550,115 @@ void gorev6()
         if (frame.empty())
             break;
 
-        // Arka plan ve hareketli bolgeleri ayir
+        kareSayisi++;
+
+        Mat sonuc = frame.clone();
+
+        cvtColor(frame, simdikiGri, COLOR_BGR2GRAY);
+
+        GaussianBlur(
+            simdikiGri, simdikiGri, Size(5, 5), 0);
+
         arkaPlan->apply(frame, hareketMaskesi);
 
-        threshold(hareketMaskesi, hareketMaskesi,
+        threshold(
+            hareketMaskesi, hareketMaskesi,
             200, 255, THRESH_BINARY);
 
-        // Hareket bolgelerini birlestir
-        Mat kernel = getStructuringElement(
-            MORPH_ELLIPSE, Size(15, 15));
+        // Pes pese gelen kareler arasindaki fark.
+        if (!oncekiGri.empty())
+        {
+            absdiff(oncekiGri, simdikiGri, fark);
 
-        morphologyEx(hareketMaskesi, hareketMaskesi,
+            threshold(
+                fark, farkMaskesi,
+                20, 255, THRESH_BINARY);
+
+            dilate(farkMaskesi, farkMaskesi, kernel);
+
+            bitwise_and(
+                hareketMaskesi,
+                farkMaskesi,
+                hareketMaskesi);
+        }
+        else
+        {
+            hareketMaskesi.setTo(0);
+        }
+
+        simdikiGri.copyTo(oncekiGri);
+
+        morphologyEx(
+            hareketMaskesi, hareketMaskesi,
             MORPH_OPEN, kernel);
 
-        morphologyEx(hareketMaskesi, hareketMaskesi,
+        morphologyEx(
+            hareketMaskesi, hareketMaskesi,
             MORPH_CLOSE, kernel);
 
-        dilate(hareketMaskesi, hareketMaskesi,
+        dilate(
+            hareketMaskesi, hareketMaskesi,
             kernel, Point(-1, -1), 2);
 
-        // Hareketli bolgeleri bul
         vector<vector<Point>> konturlar;
 
         findContours(
             hareketMaskesi.clone(),
             konturlar,
             RETR_EXTERNAL,
-            CHAIN_APPROX_SIMPLE
-        );
+            CHAIN_APPROX_SIMPLE);
 
         vector<Point> tumNoktalar;
 
-        for (const auto& kontur : konturlar)
+        // Arka plan modelinin ilk karelerde oturmasi beklenir.
+        if (kareSayisi > 20)
         {
-            if (contourArea(kontur) < 500)
-                continue;
+            for (const auto& kontur : konturlar)
+            {
+                if (contourArea(kontur) < 500)
+                    continue;
 
-            // Anlamli hareket bolgelerini birlestir
-            tumNoktalar.insert(
-                tumNoktalar.end(),
-                kontur.begin(),
-                kontur.end()
-            );
+                tumNoktalar.insert(
+                    tumNoktalar.end(),
+                    kontur.begin(),
+                    kontur.end());
+            }
         }
 
-        // Tek bir ROI olustur
         if (!tumNoktalar.empty())
         {
             Rect roi = boundingRect(tumNoktalar);
 
-            // ROI'yi biraz genislet
-            int pay = 20;
+            roi = roiGenislet(
+                roi, 20, frame.size());
 
-            roi.x = max(0, roi.x - pay);
-            roi.y = max(0, roi.y - pay);
+            if (roi.area() > 0)
+            {
+                Mat roiGoruntu = frame(roi);
 
-            roi.width = min(
-                frame.cols - roi.x,
-                roi.width + 2 * pay
-            );
+                Mat tenMaskesi =
+                    hsvTenMaskesi(roiGoruntu);
 
-            roi.height = min(
-                frame.rows - roi.y,
-                roi.height + 2 * pay
-            );
+                // Ten tespiti sadece ROI icinde uygulanir.
+                sonuc(roi).setTo(
+                    Scalar(0, 0, 255), tenMaskesi);
 
-            // ROI icinde ten tespiti
-            Mat roiGoruntu = frame(roi);
+                rectangle(
+                    sonuc, roi,
+                    Scalar(0, 255, 0), 2);
 
-            Mat hsv, tenMaskesi;
-
-            cvtColor(
-                roiGoruntu,
-                hsv,
-                COLOR_BGR2HSV
-            );
-
-            inRange(
-                hsv,
-                Scalar(0, 20, 50),
-                Scalar(25, 180, 255),
-                tenMaskesi
-            );
-
-            // Ten bolgelerini kirmizi goster
-            roiGoruntu.setTo(
-                Scalar(0, 0, 255),
-                tenMaskesi
-            );
-
-            // ROI cercevesi
-            rectangle(
-                frame,
-                roi,
-                Scalar(0, 255, 0),
-                2
-            );
+                putText(
+                    sonuc,
+                    "Hareketli ROI",
+                    Point(roi.x, max(20, roi.y - 10)),
+                    FONT_HERSHEY_SIMPLEX,
+                    0.6,
+                    Scalar(0, 255, 0),
+                    2);
+            }
         }
 
-        imshow("Webcam - Hareket ve ROI", frame);
+        imshow("Webcam - Hareket ve ROI", sonuc);
         imshow("Hareket Maskesi", hareketMaskesi);
 
         int tus = waitKey(30);
@@ -570,21 +673,265 @@ void gorev6()
     cout << "6. gorev tamamlandi." << endl;
 }
 
-
-
 // =====================================================
-// 7. GOREV - KIRMIZI TRAFIK LEVHALARI VE HOUGH CIRCLE
+// TRAFIK LEVHASI - HSV KIRMIZI MASKESI
 // =====================================================
 
+Mat trafikHSVMaskesi(const Mat& resim)
+{
+    Mat hsv, maske1, maske2, maske;
+
+    cvtColor(resim, hsv, COLOR_BGR2HSV);
+
+    inRange(
+        hsv,
+        Scalar(0, 80, 50),
+        Scalar(10, 255, 255),
+        maske1);
+
+    inRange(
+        hsv,
+        Scalar(170, 80, 50),
+        Scalar(179, 255, 255),
+        maske2);
+
+    bitwise_or(maske1, maske2, maske);
+
+    return maske;
+}
+
+// =====================================================
+// TRAFIK LEVHASI - YCrCb KIRMIZI MASKESI
+// =====================================================
+
+Mat trafikYCrCbMaskesi(const Mat& resim)
+{
+    Mat ycrcb, maske;
+
+    cvtColor(resim, ycrcb, COLOR_BGR2YCrCb);
+
+    inRange(
+        ycrcb,
+        Scalar(0, 150, 0),
+        Scalar(255, 255, 135),
+        maske);
+
+    return maske;
+}
+
+// =====================================================
+// HOUGH CIRCLE ILE LEVHA TESPITI
+// =====================================================
+
+int levhaTespit(
+    const Mat& resim,
+    Mat maske,
+    Mat& sonuc)
+{
+    sonuc = resim.clone();
+
+    Mat kernel = getStructuringElement(
+        MORPH_ELLIPSE, Size(3, 3));
+
+    morphologyEx(
+        maske, maske, MORPH_CLOSE, kernel);
+
+    vector<vector<Point>> konturlar;
+
+    findContours(
+        maske.clone(),
+        konturlar,
+        RETR_EXTERNAL,
+        CHAIN_APPROX_SIMPLE);
+
+    int tespitSayisi = 0;
+
+    for (const auto& kontur : konturlar)
+    {
+        double alan = contourArea(kontur);
+
+        if (alan < 30)
+            continue;
+
+        Rect sinir = boundingRect(kontur);
+
+        if (sinir.width < 10 || sinir.height < 10)
+            continue;
+
+        double oran =
+            static_cast<double>(sinir.width) /
+            sinir.height;
+
+        if (oran < 0.6 || oran > 1.4)
+            continue;
+
+        int pay = max(
+            5, min(sinir.width, sinir.height) / 5);
+
+        Rect roi = roiGenislet(
+            sinir, pay, resim.size());
+
+        if (roi.width < 10 || roi.height < 10)
+            continue;
+
+        Mat gri, bulanik;
+
+        cvtColor(
+            resim(roi), gri, COLOR_BGR2GRAY);
+
+        GaussianBlur(
+            gri, bulanik, Size(5, 5), 1.5);
+
+        int minYaricap = max(
+            3, min(sinir.width, sinir.height) / 4);
+
+        int maxYaricap = max(
+            minYaricap + 1,
+            max(sinir.width, sinir.height) * 3 / 4);
+
+        vector<Vec3f> daireler;
+
+        HoughCircles(
+            bulanik,
+            daireler,
+            HOUGH_GRADIENT,
+            1.2,
+            max(10.0, roi.rows / 2.0),
+            100,
+            20,
+            minYaricap,
+            maxYaricap);
+
+        double enIyiSkor = 0;
+        Point enIyiMerkez;
+        int enIyiYaricap = 0;
+
+        for (const auto& daire : daireler)
+        {
+            Point merkez(
+                cvRound(daire[0]) + roi.x,
+                cvRound(daire[1]) + roi.y);
+
+            int yaricap = cvRound(daire[2]);
+
+            // Dairenin cevresindeki kirmizi pikseller kontrol edilir.
+            int kirmiziSayisi = 0;
+            int toplam = 0;
+
+            for (int aci = 0; aci < 360; aci += 5)
+            {
+                double radyan = aci * CV_PI / 180.0;
+
+                int x = merkez.x +
+                    cvRound(yaricap * cos(radyan));
+
+                int y = merkez.y +
+                    cvRound(yaricap * sin(radyan));
+
+                if (x >= 0 && x < maske.cols &&
+                    y >= 0 && y < maske.rows)
+                {
+                    toplam++;
+
+                    if (maske.at<uchar>(y, x) > 0)
+                        kirmiziSayisi++;
+                }
+            }
+
+            double skor = toplam > 0
+                ? static_cast<double>(kirmiziSayisi) / toplam
+                : 0;
+
+            if (skor > enIyiSkor)
+            {
+                enIyiSkor = skor;
+                enIyiMerkez = merkez;
+                enIyiYaricap = yaricap;
+            }
+        }
+
+        if (enIyiSkor >= 0.25 && enIyiYaricap > 0)
+        {
+            circle(
+                sonuc, enIyiMerkez, enIyiYaricap,
+                Scalar(0, 255, 0), 2);
+
+            circle(
+                sonuc, enIyiMerkez, 2,
+                Scalar(255, 0, 0), -1);
+
+            tespitSayisi++;
+        }
+    }
+
+    return tespitSayisi;
+}
+
+// =====================================================
+// 7. GOREV - TRAFIK LEVHASI TESPITI
+// =====================================================
 
 void gorev7()
 {
     cout << "\n--- 7. GOREV ---" << endl;
 
     vector<String> dosyalar;
-    dosyalar.push_back("isik.bmp");
+
+    // Kaggle veri setindeki goruntuleri ara.
+    vector<string> uzantilar = {
+        "*.bmp",
+        "*.jpg",
+        "*.jpeg",
+        "*.png",
+        "*.ppm"
+    };
+
+    for (const auto& uzanti : uzantilar)
+    {
+        vector<String> bulunanlar;
+
+        try
+        {
+            glob(
+                "traffic_signs/" + uzanti,
+                bulunanlar,
+                true);
+
+            dosyalar.insert(
+                dosyalar.end(),
+                bulunanlar.begin(),
+                bulunanlar.end());
+        }
+        catch (const cv::Exception&)
+        {
+            // Klasor bulunamazsa diger secenek denenir.
+        }
+    }
+
+    sort(dosyalar.begin(), dosyalar.end());
+
+    dosyalar.erase(
+        unique(dosyalar.begin(), dosyalar.end()),
+        dosyalar.end());
+
+    // Veri seti yoksa ornek goruntu kullanilir.
+    if (dosyalar.empty())
+    {
+        cout << "traffic_signs klasorunde goruntu bulunamadi." << endl;
+        cout << "Ornek olarak isik.bmp kullanilacak." << endl;
+
+        dosyalar.push_back("isik.bmp");
+    }
 
     int sayac = 0;
+    int toplamHSV = 0;
+    int toplamYCrCb = 0;
+
+    cout << "Bulunan dosya sayisi: "
+         << dosyalar.size() << endl;
+
+    cout << "Sonraki goruntu icin herhangi bir tusa basin." << endl;
+    cout << "Cikmak icin Q tusuna basin." << endl;
 
     for (const auto& dosya : dosyalar)
     {
@@ -592,261 +939,183 @@ void gorev7()
 
         if (resim.empty())
         {
-            cout << "Goruntu acilamadi: " << dosya << endl;
+            cout << "Goruntu acilamadi: "
+                 << dosya << endl;
+
             continue;
         }
 
-        Mat hsv, ycrcb;
+        Mat hsvMaske = trafikHSVMaskesi(resim);
 
-        // HSV DONUSUMU
-        cvtColor(resim, hsv, COLOR_BGR2HSV);
+        Mat ycrcbMaske = trafikYCrCbMaskesi(resim);
 
-        Mat kirmizi1, kirmizi2, hsvMaskesi;
+        Mat hsvSonuc, ycrcbSonuc;
 
-        inRange(hsv,
-            Scalar(0, 80, 50),
-            Scalar(10, 255, 255),
-            kirmizi1);
+        // Iki renk uzayi birbirinden bagimsiz test edilir.
 
-        inRange(hsv,
-            Scalar(170, 80, 50),
-            Scalar(179, 255, 255),
-            kirmizi2);
+        int hsvSayisi = levhaTespit(
+            resim, hsvMaske.clone(), hsvSonuc);
 
-        bitwise_or(kirmizi1, kirmizi2, hsvMaskesi);
-
-        // YCrCb DONUSUMU
-        cvtColor(resim, ycrcb, COLOR_BGR2YCrCb);
-
-        Mat ycrcbMaskesi;
-
-        inRange(ycrcb,
-            Scalar(0, 133, 77),
-            Scalar(255, 180, 127),
-            ycrcbMaskesi);
-
-        // Gurultu temizleme
-        Mat kernel = getStructuringElement(
-            MORPH_ELLIPSE, Size(5, 5));
-
-        morphologyEx(hsvMaskesi, hsvMaskesi,
-            MORPH_OPEN, kernel);
-
-        morphologyEx(hsvMaskesi, hsvMaskesi,
-            MORPH_CLOSE, kernel);
-
-        morphologyEx(ycrcbMaskesi, ycrcbMaskesi,
-            MORPH_OPEN, kernel);
-
-        // KIRMIZI LEVHA BOLGESINI BUL
-        vector<vector<Point>> konturlar;
-
-        findContours(
-            hsvMaskesi.clone(),
-            konturlar,
-            RETR_EXTERNAL,
-            CHAIN_APPROX_SIMPLE
-        );
-
-        Mat hsvSonuc = resim.clone();
-        Mat ycrcbSonuc = resim.clone();
-
-        double enBuyukAlan = 0;
-        Rect levhaROI;
-        bool levhaBulundu = false;
-
-        for (const auto& kontur : konturlar)
-        {
-            double alan = contourArea(kontur);
-            Rect sinir = boundingRect(kontur);
-
-            double oran = (double)sinir.width / sinir.height;
-
-            if (alan > enBuyukAlan &&
-                alan > 1000 &&
-                oran > 0.6 && oran < 1.4)
-            {
-                enBuyukAlan = alan;
-                levhaROI = sinir;
-                levhaBulundu = true;
-            }
-        }
-
-        // HOUGH CIRCLE
-        if (levhaBulundu)
-        {
-            int pay = 30;
-
-            levhaROI.x = max(0, levhaROI.x - pay);
-            levhaROI.y = max(0, levhaROI.y - pay);
-
-            levhaROI.width = min(
-                resim.cols - levhaROI.x,
-                levhaROI.width + 2 * pay);
-
-            levhaROI.height = min(
-                resim.rows - levhaROI.y,
-                levhaROI.height + 2 * pay);
-
-            Mat roi = resim(levhaROI);
-
-            Mat gri, bulanik;
-
-            cvtColor(roi, gri, COLOR_BGR2GRAY);
-
-            GaussianBlur(
-                gri, bulanik, Size(9, 9), 2);
-
-            vector<Vec3f> daireler;
-
-            HoughCircles(
-                bulanik,
-                daireler,
-                HOUGH_GRADIENT,
-                1.2,
-                80,
-                120,
-                45,
-                60,
-                220
-            );
-
-            if (!daireler.empty())
-            {
-                // En buyuk daireyi sec
-                int enIyi = 0;
-
-                for (int i = 1; i < (int)daireler.size(); i++)
-                {
-                    if (daireler[i][2] > daireler[enIyi][2])
-                        enIyi = i;
-                }
-
-                Vec3f daire = daireler[enIyi];
-
-                Point merkez(
-                    cvRound(daire[0]) + levhaROI.x,
-                    cvRound(daire[1]) + levhaROI.y
-                );
-
-                int yaricap = cvRound(daire[2]);
-
-                circle(hsvSonuc, merkez, yaricap,
-                    Scalar(0, 255, 0), 4);
-
-                circle(ycrcbSonuc, merkez, yaricap,
-                    Scalar(0, 255, 0), 4);
-
-                cout << "Trafik levhasi daire olarak tespit edildi." << endl;
-            }
-            else
-            {
-                cout << "Levha bulundu ancak Hough daire tespit edemedi." << endl;
-            }
-        }
-        else
-        {
-            cout << "Kirmizi levha bolgesi bulunamadi." << endl;
-        }
-
-        // SONUCLARI KAYDET
-        imwrite("trafik_HSV.bmp", hsvSonuc);
-        imwrite("trafik_YCrCb.bmp", ycrcbSonuc);
-        imwrite("trafik_HSV_mask.bmp", hsvMaskesi);
-        imwrite("trafik_YCrCb_mask.bmp", ycrcbMaskesi);
-
-        // SONUCLARI GOSTER
-        imshow("Orijinal Trafik Levhasi", resim);
-        imshow("HSV Tespit", hsvSonuc);
-        imshow("YCrCb Tespit", ycrcbSonuc);
-        imshow("HSV Maske", hsvMaskesi);
-        imshow("YCrCb Maske", ycrcbMaskesi);
+        int ycrcbSayisi = levhaTespit(
+            resim, ycrcbMaske.clone(), ycrcbSonuc);
 
         sayac++;
 
-        cout << "Islenen goruntu: " << dosya << endl;
+        toplamHSV += hsvSayisi;
+        toplamYCrCb += ycrcbSayisi;
 
-        waitKey(0);
+        string numara = to_string(sayac);
+
+        imwrite(
+            "trafik_HSV_" + numara + ".bmp",
+            hsvSonuc);
+
+        imwrite(
+            "trafik_YCrCb_" + numara + ".bmp",
+            ycrcbSonuc);
+
+        imwrite(
+            "trafik_HSV_mask_" + numara + ".bmp",
+            hsvMaske);
+
+        imwrite(
+            "trafik_YCrCb_mask_" + numara + ".bmp",
+            ycrcbMaske);
+
+        cout << "\nIslenen goruntu: "
+             << dosya << endl;
+
+        cout << "HSV levha sayisi: "
+             << hsvSayisi << endl;
+
+        cout << "YCrCb levha sayisi: "
+             << ycrcbSayisi << endl;
+
+        imshow("Orijinal Trafik Levhasi", resim);
+        imshow("HSV Tespit", hsvSonuc);
+        imshow("YCrCb Tespit", ycrcbSonuc);
+        imshow("HSV Maske", hsvMaske);
+        imshow("YCrCb Maske", ycrcbMaske);
+
+        int tus = waitKey(0);
+
         destroyAllWindows();
+
+        if (tus == 'q' || tus == 'Q' || tus == 27)
+            break;
     }
 
-    cout << "Islenen goruntu sayisi: " << sayac << endl;
+    cout << "\n--- TRAFIK TESPIT SONUCLARI ---" << endl;
+
+    cout << "Islenen goruntu sayisi: "
+         << sayac << endl;
+
+    cout << "Toplam HSV tespiti: "
+         << toplamHSV << endl;
+
+    cout << "Toplam YCrCb tespiti: "
+         << toplamYCrCb << endl;
+
     cout << "7. gorev tamamlandi." << endl;
 }
-
-
 
 // =====================================================
 // ANA PROGRAM
 // =====================================================
 
-
 int main()
 {
-    int secim;
+    int secim = -1;
 
     do
     {
         cout << "\n====================================" << endl;
-        cout << "         OPENCV ODEV PROGRAMI" << endl;
+        cout << "       RENKLI GORUNTULER ODEVI" << endl;
         cout << "====================================" << endl;
 
         cout << "1 - 1000x1000 BMP ve Gri Tonlama" << endl;
         cout << "2 - 8K Goruntu ve Piksel Islemi" << endl;
-        cout << "3 - RGB, HSV, HSI, YUV, CIE Lab" << endl;
-        cout << "4 - Ten Tespiti (RGB, HSV, YCrCb)" << endl;
+        cout << "3 - Renk Uzayi Donusumleri" << endl;
+        cout << "4 - RGB, HSV, YCrCb Ten Tespiti" << endl;
         cout << "5 - Ilk 5 Gorevi Calistir" << endl;
-        cout << "6 - Webcam Hareket ve ROI Ten Tespiti" << endl;
-        cout << "7 - Trafik Levhasi Tespiti (Hough)" << endl;
+        cout << "6 - Webcam Hareket ve ROI" << endl;
+        cout << "7 - Trafik Levhasi Tespiti" << endl;
+        cout << "8 - Renk Uzaylari Arastirmasi" << endl;
         cout << "0 - Cikis" << endl;
 
         cout << "\nSeciminiz: ";
-        cin >> secim;
 
-        switch (secim)
+        if (!(cin >> secim))
         {
-        case 1:
-            gorev2();
-            break;
+            cin.clear();
 
-        case 2:
-            gorev3();
-            break;
+            cin.ignore(
+                numeric_limits<streamsize>::max(),
+                '\n');
 
-        case 3:
-            gorev4();
-            break;
+            cout << "Lutfen bir sayi girin." << endl;
 
-        case 4:
-            gorev5();
-            break;
+            continue;
+        }
 
-        case 5:
-            gorev2();
-            gorev3();
-            gorev4();
-            gorev5();
-            break;
+        try
+        {
+            switch (secim)
+            {
+            case 1:
+                gorev2();
+                break;
 
-        case 6:
-            gorev6();
-            break;
+            case 2:
+                gorev3();
+                break;
 
-        case 7:
-            gorev7();
-            break;
+            case 3:
+                gorev4();
+                break;
 
-        case 0:
-            cout << "Program kapatiliyor..." << endl;
-            break;
+            case 4:
+                gorev5();
+                break;
 
-        default:
-            cout << "Hatali secim! Tekrar deneyin." << endl;
-            break;
+            case 5:
+                gorev1();
+                gorev2();
+                gorev3();
+                gorev4();
+                gorev5();
+                break;
+
+            case 6:
+                gorev6();
+                break;
+
+            case 7:
+                gorev7();
+                break;
+
+            case 8:
+                gorev1();
+                break;
+
+            case 0:
+                cout << "Program kapatiliyor..." << endl;
+                break;
+
+            default:
+                cout << "Hatali secim!" << endl;
+                break;
+            }
+        }
+        catch (const cv::Exception& hata)
+        {
+            cout << "OpenCV hatasi: "
+                 << hata.what() << endl;
+
+            destroyAllWindows();
         }
 
     } while (secim != 0);
 
     return 0;
 }
-
